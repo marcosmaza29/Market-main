@@ -1,8 +1,8 @@
-name: Market | Respaldo automatico de codigo y Supabase
+name: Market | Respaldo automatico RAR y Supabase
 
 on:
   schedule:
-    # Todos los dias a las 02:17 hora de Peru (UTC-5)
+    # 02:17 hora de Peru (UTC-5)
     - cron: '17 7 * * *'
   workflow_dispatch:
 
@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   backup:
-    name: Copia cifrada del codigo y BD
+    name: Crear RAR cifrado con codigo y base de datos
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -50,40 +50,78 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/market-backup"
+          mkdir -p "$RUNNER_TEMP/market-backup/Market-main"
+
+          # Exportar los archivos versionados como carpeta normal, utilizable sin Git
+          git archive --format=tar HEAD | tar -xf - -C "$RUNNER_TEMP/market-backup/Market-main"
+          test -s "$RUNNER_TEMP/market-backup/Market-main/pom.xml"
+
+          # Conservar tambien el historial Git
           git bundle create "$RUNNER_TEMP/market-backup/Market-main.bundle" --all
           git bundle verify "$RUNNER_TEMP/market-backup/Market-main.bundle"
+
+          # Exportar el esquema publico y sus datos, sin modificar Supabase
           docker run --rm \
             -e PGHOST -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGPORT -e PGSSLMODE \
             -v "$RUNNER_TEMP/market-backup:/backup" \
             postgres:17 \
             pg_dump --format=custom --no-owner --no-acl \
               --schema=public --file=/backup/market-public.dump
+
           docker run --rm \
             -v "$RUNNER_TEMP/market-backup:/backup:ro" \
             postgres:17 \
             pg_restore --list /backup/market-public.dump > /dev/null
           test -s "$RUNNER_TEMP/market-backup/market-public.dump"
 
-      - name: Comprimir y cifrar
+      - name: Instalar herramienta oficial RAR para Linux
         shell: bash
         run: |
           set -euo pipefail
-          stamp="$(date -u +%Y-%m-%d_%H-%M-%S)"
-          archive="market-backup-$stamp.tar.gz.gpg"
-          mkdir -p encrypted
-          tar -C "$RUNNER_TEMP/market-backup" -czf "$RUNNER_TEMP/market-backup.tar.gz" \
-            Market-main.bundle market-public.dump
-          printf '%s' "$BACKUP_PASSPHRASE" | \
-            gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
-              --symmetric --cipher-algo AES256 \
-              --output "encrypted/$archive" "$RUNNER_TEMP/market-backup.tar.gz"
-          (cd encrypted && sha256sum "$archive" > SHA256SUMS)
+          # Binario de RARLAB, edicion Linux x64 (licencia de prueba; revisar licencia para uso continuado)
+          curl --fail --location --retry 3 --silent --show-error \
+            https://www.rarlab.com/rar/rarlinux-x64-723.tar.gz \
+            --output "$RUNNER_TEMP/rarlinux.tar.gz"
+          mkdir -p "$RUNNER_TEMP/rarbin"
+          tar -xzf "$RUNNER_TEMP/rarlinux.tar.gz" -C "$RUNNER_TEMP/rarbin"
+          test -x "$RUNNER_TEMP/rarbin/rar/rar"
+          echo "$RUNNER_TEMP/rarbin/rar" >> "$GITHUB_PATH"
 
-      - name: Guardar copia cifrada temporal en GitHub Actions
+      - name: Crear RAR con el programa y la base de datos protegido por contrasena
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$GITHUB_WORKSPACE/encrypted"
+          stamp="$(date -u +%Y-%m-%d_%H-%M-%S)"
+          archive="$GITHUB_WORKSPACE/encrypted/Market-backup-$stamp.rar"
+
+          cat > "$RUNNER_TEMP/market-backup/COMO-RECUPERAR.txt" <<'README'
+          MARKET - COPIA DE SEGURIDAD
+
+          Market-main/: archivos de codigo fuente. Se pueden abrir con Visual Studio Code.
+          Market-main.bundle: copia del historial Git completo.
+          market-public.dump: respaldo PostgreSQL 17 del esquema public de Supabase.
+
+          Para restaurar Git (opcional): git clone Market-main.bundle Market-main-restaurado
+          Para restaurar la base de datos: usar pg_restore con PostgreSQL 17 en
+          una base de datos NUEVA de pruebas. Nunca restaurar directamente sobre
+          produccion sin verificar el procedimiento y las dependencias.
+          README
+
+          cd "$RUNNER_TEMP/market-backup"
+          rar a -r -idq "-hp${BACKUP_PASSPHRASE}" "$archive" \
+            Market-main Market-main.bundle market-public.dump COMO-RECUPERAR.txt
+          # Comprobar la integridad del RAR con la contrasena
+          rar t -idq "-p${BACKUP_PASSPHRASE}" "$archive"
+
+          (cd "$GITHUB_WORKSPACE/encrypted" && sha256sum "$(basename "$archive")" > SHA256SUMS)
+          test -s "$archive"
+
+      - name: Guardar RAR cifrado en GitHub Actions
         uses: actions/upload-artifact@v4
         with:
-          name: market-backup-${{ github.run_number }}
+          name: market-backup-rar-${{ github.run_number }}
           path: encrypted/
           if-no-files-found: error
           retention-days: 30
@@ -94,13 +132,14 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq rclone
 
-      - name: Enviar copia cifrada a Google Drive
+      - name: Enviar RAR protegido a Google Drive
         shell: bash
         run: |
           set -euo pipefail
           umask 077
           config="$RUNNER_TEMP/rclone.conf"
           printf '%s' "$RCLONE_CONFIG_B64" | base64 --decode > "$config"
+          chmod 600 "$config"
           remote_path="marketdrive:RespaldosMarket/$(date -u +%Y-%m-%d)/${{ github.run_number }}"
           rclone --config "$config" copy encrypted/ "$remote_path" \
             --checkers 4 --transfers 2
