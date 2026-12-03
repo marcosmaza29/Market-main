@@ -12,7 +12,7 @@ class CambioEstadoTest {
     }
     @Test void cerrarYRevertirExigeEvidencia() {
         assertThrows(IllegalArgumentException.class,
-                () -> CambioEstado.validar("validacion", "completado", "sin prueba"));
+                () -> CambioEstado.validar("validacion", "completado", "sin dato"));
         assertDoesNotThrow(() -> CambioEstado.validar("validacion", "completado", "Pruebas funcionales satisfactorias"));
         assertTrue(CambioEstado.terminal("completado"));
     }
