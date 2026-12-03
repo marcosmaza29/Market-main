@@ -55,6 +55,9 @@
  <p class="mt-2 text-sm text-stone-600"><%= Html.esc(modulo.descripcion) %></p></div>
  <span class="etiqueta"><%= Html.esc(util.Tienda.nombre(tiendaId)) %></span>
 </div>
+<% if("pipeline".equals(moduloGestion)) { %>
+<%@ include file="/WEB-INF/jspf/pipeline-vivo.jspf" %>
+<% } %>
 <% if(gestionError!=null) { %><div role="alert" class="aviso aviso-error mt-4"><%= Html.esc(gestionError) %></div><% } %>
 <% if(cargaGestion) { %>
  <div role="alert" class="aviso aviso-error mt-4">No se pudieron cargar los registros. Comprueba la conexión y que la actualización de la base se haya completado.</div>

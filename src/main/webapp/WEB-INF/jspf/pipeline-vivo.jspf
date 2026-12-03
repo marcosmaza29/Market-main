@@ -1,0 +1,60 @@
+<%-- Panel de GitHub Actions: lectura de datos públicos. No contiene credenciales ni ejecuta workflows. --%>
+<section class="tarjeta mt-5 p-4 sm:p-5" aria-labelledby="ci-vivo-titulo">
+ <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 id="ci-vivo-titulo" class="text-lg font-semibold">Estado real de GitHub Actions</h2><p class="mt-1 text-sm text-stone-600">Repositorio compartido por las tres tiendas: <a class="text-emerald-700 underline" href="https://github.com/marcosmaza29/Market-main" target="_blank" rel="noopener noreferrer">marcosmaza29/Market-main</a></p></div>
+ <button id="ci-recargar" type="button" class="btn btn-secundario btn-sm">Actualizar ejecuciones</button></div>
+ <div class="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+  <div class="rounded-lg border border-stone-200 p-3"><p class="text-xs text-stone-600">Última ejecución CI</p><strong id="ci-ultima" class="block text-lg">Consultando…</strong></div>
+  <div class="rounded-lg border border-stone-200 p-3"><p class="text-xs text-stone-600">Ejecuciones exitosas</p><strong id="ci-exitos" class="block text-lg">—</strong></div>
+  <div class="rounded-lg border border-stone-200 p-3"><p class="text-xs text-stone-600">Último respaldo</p><strong id="ci-respaldo" class="block text-lg">—</strong></div>
+  <div class="rounded-lg border border-stone-200 p-3"><p class="text-xs text-stone-600">Datos obtenidos</p><strong id="ci-fecha" class="block text-sm">—</strong></div>
+ </div>
+ <p id="ci-estado" class="mt-4 text-sm text-stone-600" role="status" aria-live="polite">Consultando las ejecuciones públicas en GitHub…</p>
+ <div class="mt-3 flex flex-wrap items-center gap-3"><label for="ci-filtrar" class="text-sm font-medium">Mostrar</label><select id="ci-filtrar" class="entrada" style="max-width:17rem"><option value="todos">CI y respaldos</option><option value="ci">Solo integración continua</option><option value="respaldo">Solo respaldos</option></select>
+ <a class="text-sm text-emerald-700 underline" href="https://github.com/marcosmaza29/Market-main/actions" target="_blank" rel="noopener noreferrer">Ver ejecuciones y registros en GitHub</a></div>
+ <div class="mt-3 overflow-x-auto"><table class="tabla" aria-label="Últimas ejecuciones reales de GitHub Actions"><thead><tr><th scope="col">Flujo</th><th scope="col">Resultado</th><th scope="col">Rama</th><th scope="col">Fecha</th><th scope="col">Acción</th></tr></thead><tbody id="ci-ejecuciones"><tr><td colspan="5">Cargando…</td></tr></tbody></table></div>
+ <div class="mt-4 flex flex-wrap items-center gap-2"><button type="button" id="ci-llenar" class="btn btn-secundario btn-sm">Completar formulario con configuración real</button><span class="text-xs text-stone-600">Los campos inferiores documentan el pipeline de esta tienda; las ejecuciones se consultan directamente en GitHub.</span></div>
+ <p class="mt-3 text-xs text-stone-500">Solo lectura. La aplicación no almacena tokens personales, no inicia ni cancela workflows y no asegura que el despliegue de Render haya finalizado.</p>
+</section>
+<script>
+(function(){
+ 'use strict';
+ const base='https://api.github.com/repos/marcosmaza29/Market-main/actions/runs?per_page=30';
+ const $=id=>document.getElementById(id);
+ const estado=$('ci-estado'),lista=$('ci-ejecuciones'),filtrar=$('ci-filtrar');
+ let runs=[],cargando=false;
+ function tipo(r){const n=(r.name||'').toLowerCase();return n.includes('respaldo')?'respaldo':n.includes('integracion continua')?'ci':'otro';}
+ function fecha(iso){if(!iso)return '—';const d=new Date(iso);return Number.isNaN(d.getTime())?'—':new Intl.DateTimeFormat('es-PE',{dateStyle:'short',timeStyle:'short'}).format(d);}
+ function textoCelda(tr,t){const td=document.createElement('td');td.textContent=t;tr.appendChild(td);return td;}
+ function resultado(r){return r.status==='completed'?(r.conclusion==='success'?'Exitoso':r.conclusion==='failure'?'Fallido':r.conclusion==='cancelled'?'Cancelado':(r.conclusion||'Finalizado')):'En ejecución';}
+ function etiqueta(r){return tipo(r)==='respaldo'?'Respaldo de código y Supabase':'Integración continua';}
+ function pintar(){
+  lista.replaceChildren();const tipoElegido=filtrar.value;const visibles=runs.filter(r=>tipoElegido==='todos'||tipo(r)===tipoElegido).slice(0,12);
+  if(!visibles.length){const tr=document.createElement('tr');const td=document.createElement('td');td.colSpan=5;td.textContent='No se encontraron ejecuciones para este filtro.';tr.appendChild(td);lista.appendChild(tr);return;}
+  visibles.forEach(r=>{const tr=document.createElement('tr');textoCelda(tr,etiqueta(r));const e=textoCelda(tr,resultado(r));e.className=r.conclusion==='failure'?'font-semibold text-red-700':r.conclusion==='success'?'font-semibold text-emerald-700':'font-semibold text-amber-700';textoCelda(tr,r.head_branch||'—');textoCelda(tr,fecha(r.created_at));const td=textoCelda(tr,'');const a=document.createElement('a');a.className='text-emerald-700 underline';a.textContent='Ver ejecución';if(typeof r.html_url==='string'&&r.html_url.startsWith('https://github.com/marcosmaza29/Market-main/actions/runs/')){a.href=r.html_url;a.target='_blank';a.rel='noopener noreferrer';td.appendChild(a);}else td.textContent='Sin enlace';lista.appendChild(tr);});
+ }
+ async function cargar(){
+  if(cargando)return;cargando=true;$('ci-recargar').disabled=true;estado.textContent='Consultando GitHub Actions…';
+  try{
+   const r=await fetch(base,{headers:{'Accept':'application/vnd.github+json'},cache:'no-store'});
+   if(!r.ok)throw new Error('GitHub API respondió HTTP '+r.status+(r.status===403?' (posible límite temporal de consultas)':''));
+   const body=await r.json();runs=Array.isArray(body.workflow_runs)?body.workflow_runs.filter(v=>tipo(v)!=='otro'):[];
+   const recientes=runs.filter(x=>tipo(x)==='ci').slice(0,10),terminados=recientes.filter(x=>x.status==='completed');
+   const ultimo=recientes[0],respaldo=runs.find(x=>tipo(x)==='respaldo');
+   $('ci-ultima').textContent=ultimo?resultado(ultimo):'Sin datos';
+   $('ci-exitos').textContent=terminados.length?terminados.filter(x=>x.conclusion==='success').length+' / '+terminados.length:'Sin datos';
+   $('ci-respaldo').textContent=respaldo?resultado(respaldo):'Sin datos';
+   $('ci-fecha').textContent=fecha(new Date().toISOString());
+   estado.textContent='Datos públicos obtenidos de GitHub Actions. El panel no cambia automáticamente el estado de Render.';
+   pintar();
+  }catch(err){estado.textContent='No se pudieron consultar las ejecuciones reales: '+err.message+'. Comprueba el enlace de GitHub Actions. La documentación guardada permanece disponible.';if(!runs.length){lista.replaceChildren();const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=5;td.textContent='Consulta no disponible temporalmente.';tr.appendChild(td);lista.appendChild(tr);}}
+  finally{cargando=false;$('ci-recargar').disabled=false;}
+ }
+ function completar(){
+  const f=document.querySelector('form[data-validar]');if(!f)return;
+  const valores={nombre:'Market | Integración continua',repositorio:'https://github.com/marcosmaza29/Market-main',eventos_disparadores:'Push a main; pull request a main; ejecución manual (workflow_dispatch).',pruebas_automaticas:'npm ci; npm run build:css; mvn clean verify (JUnit); análisis PMD; compilación de imagen Docker tras CI.',herramientas_utilizadas:'GitHub Actions, Java 17, Node 22, Maven, JUnit 5, PMD, Docker Buildx y GHCR. SonarQube opcional si está configurado.'};
+  for(const [k,v] of Object.entries(valores)){const el=f.elements.namedItem(k);if(el)el.value=v;}
+  f.scrollIntoView({behavior:'smooth',block:'start'});estado.textContent='Formulario completado con la configuración del workflow del repositorio. Revisa y guarda el registro si corresponde a esta tienda.';
+ }
+ $('ci-recargar').addEventListener('click',cargar);filtrar.addEventListener('change',pintar);$('ci-llenar').addEventListener('click',completar);cargar();
+})();
+</script>
