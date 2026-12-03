@@ -36,7 +36,7 @@ public class ProductoImagenServlet extends HttpServlet {
    try(ResultSet rs=ps.executeQuery()) {
     if(!rs.next()){res.sendError(404);return;}
     byte[] bytes=rs.getBytes(2);res.setContentType(rs.getString(1));res.setContentLength(bytes.length);
-    res.setHeader("X-Content-Type-Options","nosniff");res.setHeader("Cache-Control","public, max-age=300");res.getOutputStream().write(bytes);
+    res.setHeader("X-Content-Type-Options","nosniff");res.setHeader("Cache-Control","public, max-age=86400");res.getOutputStream().write(bytes);
    }
   }catch(SQLException e){log("Error al leer foto de producto",e);res.sendError(500);}
  }

@@ -4,7 +4,8 @@ import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
-import java.sql.DriverManager;
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
 import java.sql.SQLException;
 import java.util.Properties;
 
@@ -12,6 +13,7 @@ public class Conexion {
 
     private static final String JDBC_URL;
     private static final Properties PROPS = new Properties();
+    private static final HikariDataSource POOL;
 
     static {
         try {
@@ -104,10 +106,47 @@ public class Conexion {
 
         // Compatible con conexiones PostgreSQL y Supavisor.
         PROPS.setProperty("prepareThreshold", "0");
+        // Evitar conexiones bloqueadas indefinidamente por la red externa.
+        PROPS.setProperty("connectTimeout", "5"); // segundos
+        PROPS.setProperty("socketTimeout", "20"); // segundos
+        PROPS.setProperty("tcpKeepAlive", "true");
+
+        HikariConfig pool = new HikariConfig();
+        pool.setPoolName("Market-Supabase");
+        pool.setJdbcUrl(JDBC_URL);
+        pool.setDataSourceProperties(PROPS);
+        // Configuración moderada para Render Free y Supabase Session Pooler.
+        // Nunca abrir decenas de conexiones simultáneas en una instancia pequeña.
+        int maximo = numeroEnv("DB_POOL_MAX", 4, 2, 8);
+        pool.setMaximumPoolSize(maximo);
+        pool.setMinimumIdle(1);
+        pool.setConnectionTimeout(numeroEnv("DB_POOL_WAIT_MS", 10000, 2000, 30000));
+        pool.setValidationTimeout(3000);
+        pool.setIdleTimeout(120000);
+        pool.setMaxLifetime(600000);
+        pool.setInitializationFailTimeout(-1); // permite que la web arranque sin esperar a Supabase
+        POOL = new HikariDataSource(pool);
     }
 
+    /** La conexión se devuelve al pool al cerrar (try-with-resources). */
     public static Connection getConnection() throws SQLException {
-        return DriverManager.getConnection(JDBC_URL, PROPS);
+        return POOL.getConnection();
+    }
+
+    /** Ejecutado al detener/desplegar la aplicación Tomcat. */
+    public static void cerrar() {
+        if (!POOL.isClosed()) POOL.close();
+    }
+
+    private static int numeroEnv(String nombre, int predeterminado, int minimo, int maximo) {
+        try {
+            String valor = System.getenv(nombre);
+            if (valor == null || valor.trim().isEmpty()) return predeterminado;
+            int n = Integer.parseInt(valor.trim());
+            return Math.max(minimo, Math.min(maximo, n));
+        } catch (NumberFormatException e) {
+            return predeterminado;
+        }
     }
 
     private static String env(String name, String defaultValue) {

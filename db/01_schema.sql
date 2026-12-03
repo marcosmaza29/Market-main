@@ -20,6 +20,7 @@ CREATE TABLE productos (
   descripcion TEXT,
   precio      NUMERIC(10,2) NOT NULL,
   stock       INTEGER NOT NULL,
+  stock_minimo INTEGER NOT NULL DEFAULT 5 CHECK (stock_minimo >= 0),
   unidad      VARCHAR(50),
   imagen_url  VARCHAR(255),
   categoria   VARCHAR(100)

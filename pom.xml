@@ -28,6 +28,19 @@
             <version>42.7.4</version>
         </dependency>
 
+        <!-- Pool JDBC para reutilizar conexiones TLS con Supabase (compatible con Java 8) -->
+        <dependency>
+            <groupId>com.zaxxer</groupId>
+            <artifactId>HikariCP</artifactId>
+            <version>4.0.3</version>
+        </dependency>
+        <!-- Implementación SLF4J ligera, evita avisos de logging sin proveedor -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-jdk14</artifactId>
+            <version>1.7.36</version>
+        </dependency>
+
         <!-- BCrypt para proteger contraseñas -->
         <dependency>
             <groupId>org.mindrot</groupId>
@@ -66,7 +79,7 @@
 
         <resources>
             <resource><directory>src/main/resources</directory></resource>
-            <resource><directory>db</directory><targetPath>db</targetPath><includes><include>04_multi_tienda.sql</include><include>05_carrusel.sql</include><include>06_imagenes_producto.sql</include><include>07_gestion_administrativa.sql</include><include>08_solicitudes_clientes.sql</include><include>09_incidentes.sql</include></includes></resource>
+            <resource><directory>db</directory><targetPath>db</targetPath><includes><include>04_multi_tienda.sql</include><include>05_carrusel.sql</include><include>06_imagenes_producto.sql</include><include>07_gestion_administrativa.sql</include><include>08_solicitudes_clientes.sql</include><include>09_incidentes.sql</include><include>10_inventario_inteligente.sql</include></includes></resource>
         </resources>
 
         <plugins>

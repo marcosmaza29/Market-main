@@ -66,19 +66,20 @@
 
                 try (PreparedStatement ps = conn.prepareStatement(
                     "INSERT INTO productos "
-                    + "(nombre, descripcion, precio, stock, unidad, imagen_url, categoria, tienda_id) "
-                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id")) {
+                    + "(nombre, descripcion, precio, stock, stock_minimo, unidad, imagen_url, categoria, tienda_id) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id")) {
 
                     ps.setString(1, f.nombre);
                     ps.setString(2, f.descripcion.isEmpty() ? null : f.descripcion);
                     ps.setDouble(3, f.precio);
                     ps.setInt(4, f.stock);
-                    ps.setString(5, f.unidadCompleta());
-                    ps.setString(6, f.imagen.isEmpty() ? null : f.imagen);
-                    ps.setString(7, f.categoria);
+                    ps.setInt(5, f.stockMinimo);
+                    ps.setString(6, f.unidadCompleta());
+                    ps.setString(7, f.imagen.isEmpty() ? null : f.imagen);
+                    ps.setString(8, f.categoria);
 
                     // La tienda proviene de la sesión, nunca del formulario.
-                    ps.setString(8, tiendaId);
+                    ps.setString(9, tiendaId);
 
                     try (ResultSet rs = ps.executeQuery()) {
                         rs.next();
@@ -99,7 +100,7 @@
                         + " | Producto agregado: " + f.nombre
                         + " | Precio: S/"
                         + String.format(Locale.US, "%.2f", f.precio)
-                        + " | Stock: " + f.stock
+                        + " | Stock: " + f.stock + " | Stock mínimo: " + f.stockMinimo
                     );
                     ps.setString(4, tiendaId);
                     ps.executeUpdate();
@@ -206,7 +207,7 @@
         // Los contadores solo consideran la tienda de la sesión.
         try (PreparedStatement ps = conn.prepareStatement(
             "SELECT COUNT(*), "
-            + "COUNT(*) FILTER (WHERE stock BETWEEN 1 AND 5), "
+            + "COUNT(*) FILTER (WHERE stock > 0 AND stock_minimo > 0 AND stock <= stock_minimo), "
             + "COUNT(*) FILTER (WHERE stock <= 0) "
             + "FROM productos WHERE tienda_id = ?")) {
 
@@ -222,7 +223,7 @@
 
         // El listado siempre comienza filtrando por tienda.
         StringBuilder sql = new StringBuilder(
-            "SELECT id, nombre, descripcion, precio, stock, unidad, imagen_url, categoria "
+            "SELECT id, nombre, descripcion, precio, stock, stock_minimo, unidad, imagen_url, categoria "
             + "FROM productos WHERE tienda_id = ?"
         );
 
@@ -244,7 +245,7 @@
         }
 
         if ("poco".equals(estadoStock)) {
-            sql.append(" AND stock BETWEEN 1 AND 5");
+            sql.append(" AND stock > 0 AND stock_minimo > 0 AND stock <= stock_minimo");
         }
 
         if ("agotado".equals(estadoStock)) {
@@ -273,6 +274,7 @@
                     f.put("descripcion", rs.getString("descripcion"));
                     f.put("precio", rs.getDouble("precio"));
                     f.put("stock", rs.getInt("stock"));
+                    f.put("stock_minimo", rs.getInt("stock_minimo"));
                     f.put("unidad", rs.getString("unidad"));
                     f.put("imagen", rs.getString("imagen_url"));
                     f.put("categoria", rs.getString("categoria"));
@@ -334,7 +336,7 @@
             </span>
             <span>
                 <span class="block text-2xl font-semibold tabular-nums text-stone-900"><%= pocos %></span>
-                <span class="text-sm text-stone-600">Con poco stock (1–5)</span>
+                <span class="text-sm text-stone-600">Bajo mínimo configurable</span>
             </span>
         </a>
 
@@ -349,6 +351,16 @@
             </span>
         </a>
     </div>
+
+    <% if (!errorDatos && pocos + agotados > 0) { %>
+        <div class="aviso aviso-advertencia mt-5 flex flex-wrap items-center justify-between gap-3" role="status">
+            <div class="flex items-center gap-2">
+                <ui:icono n="warning"/>
+                <span><strong>Alerta de inventario:</strong> <%= pocos %> productos bajo su mínimo y <%= agotados %> agotados.</span>
+            </div>
+            <a class="btn btn-secundario btn-sm" href="<%= ctx %>/jsp-Admin/reposicion.jsp?tienda=<%= tiendaId %>">Ver plan de reposición</a>
+        </div>
+    <% } %>
 
     <section class="tarjeta mt-6" aria-labelledby="h-listado">
         <h2 id="h-listado" class="sr-only">Listado de productos</h2>
@@ -443,6 +455,7 @@
                             <th scope="col">Categoría</th>
                             <th scope="col" class="num">Precio</th>
                             <th scope="col" class="num">Stock</th>
+                            <th scope="col" class="num">Mínimo</th>
                             <th scope="col"><span class="sr-only">Acciones</span></th>
                         </tr>
                     </thead>
@@ -450,6 +463,7 @@
                     <% int indice = 0;
                        for (Map<String, Object> f : filas) {
                            int stock = (Integer) f.get("stock");
+                           int minimo = (Integer) f.get("stock_minimo");
                            String nombre = (String) f.get("nombre");
                            String img = (String) f.get("imagen"); %>
                         <tr style="--i: <%= indice++ %>">
@@ -484,13 +498,14 @@
                             <td data-etiqueta="Stock" class="num">
                                 <% if (stock <= 0) { %>
                                     <span class="estado estado-alerta">Agotado</span>
-                                <% } else if (stock <= 5) { %>
+                                <% } else if (util.Inventario.bajo(stock, minimo)) { %>
                                     <span class="font-semibold text-amber-800"><%= stock %></span>
                                     <span class="sr-only"> (poco stock)</span>
                                 <% } else { %>
                                     <%= stock %>
                                 <% } %>
                             </td>
+                            <td data-etiqueta="Mínimo" class="num"><%= minimo %></td>
                             <td data-etiqueta="" class="whitespace-nowrap">
                                 <div class="flex justify-end gap-1">
                                     <a href="<%= ctx %>/jsp-Productos/EditarProducto.jsp?id=<%= f.get("id") %>"

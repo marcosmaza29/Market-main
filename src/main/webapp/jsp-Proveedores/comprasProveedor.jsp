@@ -59,6 +59,10 @@
     String errorCampo = form.get("__error");
     String errorMsg = form.get("__mensaje");
     String provSel = form.containsKey("proveedor_id") ? form.get("proveedor_id") : request.getParameter("proveedor");
+    String productoSel = form.containsKey("producto_id") ? form.get("producto_id") : request.getParameter("producto");
+    String cantidadSel = form.containsKey("cantidad") ? form.get("cantidad") : request.getParameter("cantidad");
+    // Los registros disponibles se filtran por la tienda de la sesión en el SELECT.
+    if (cantidadSel != null && !cantidadSel.matches("[0-9]{1,9}")) cantidadSel = null;
 
     List<String[]> proveedores = new ArrayList<>();
     Map<String, List<String[]>> productosPorCategoria = new LinkedHashMap<>();
@@ -115,11 +119,11 @@
             <div class="campo">
                 <label for="producto_id" class="etiqueta">Producto</label>
                 <select id="producto_id" name="producto_id" class="entrada" required aria-describedby="producto-ayuda" <%= "producto_id".equals(errorCampo) ? "aria-invalid=\"true\"" : "" %>>
-                    <option value="" disabled <%= form.get("producto_id") == null ? "selected" : "" %>>Elige un producto</option>
+                    <option value="" disabled <%= productoSel == null ? "selected" : "" %>>Elige un producto</option>
                     <% for (Map.Entry<String, List<String[]>> g : productosPorCategoria.entrySet()) { %>
                     <optgroup label="<%= Html.esc(g.getKey()) %>">
                         <% for (String[] p : g.getValue()) { %>
-                        <option value="<%= p[0] %>" data-stock="<%= p[2] %>" <%= p[0].equals(form.get("producto_id")) ? "selected" : "" %>><%= Html.esc(p[1]) %> — stock <%= p[2] %></option>
+                        <option value="<%= p[0] %>" data-stock="<%= p[2] %>" <%= p[0].equals(productoSel) ? "selected" : "" %>><%= Html.esc(p[1]) %> — stock <%= p[2] %></option>
                         <% } %>
                     </optgroup>
                     <% } %>
@@ -128,7 +132,7 @@
                 <% if ("producto_id".equals(errorCampo)) { %><p class="error-campo"><ui:icono n="error"/><span><%= Html.esc(errorMsg) %></span></p><% } %>
             </div>
             <div class="grid gap-5 sm:grid-cols-2">
-                <ui:campo nombre="cantidad" etiqueta="Cantidad recibida" tipo="number" icono="inventory_2" valor='<%= form.get("cantidad") %>'
+                <ui:campo nombre="cantidad" etiqueta="Cantidad recibida" tipo="number" icono="inventory_2" valor='<%= cantidadSel %>'
                           min="1" step="1" inputmode="numeric" data-msg-minimo="La cantidad debe ser al menos 1."
                           error='<%= "cantidad".equals(errorCampo) ? errorMsg : null %>'/>
                 <ui:campo nombre="precio" etiqueta="Precio unitario (S/)" tipo="number" icono="sell" valor='<%= form.get("precio") %>'

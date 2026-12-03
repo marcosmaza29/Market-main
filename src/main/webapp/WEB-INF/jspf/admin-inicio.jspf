@@ -6,6 +6,8 @@
         {"Catálogo"},
         {"productos", "/jsp-Productos/producto.jsp",
             "inventory_2", "Productos"},
+        {"reposicion", "/jsp-Admin/reposicion.jsp",
+            "warning", "Alertas de stock"},
         {"solicitudes", "/jsp-Admin/catalogoSolicitudes.jsp",
             "receipt_long", "Catálogo de solicitudes"},
 

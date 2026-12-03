@@ -168,6 +168,15 @@
         orden = "relevancia";
     }
 
+    // Página acotada: 24 productos por consulta, para no saturar CPU/red ni el DOM.
+    final int TAM_PAGINA = 24;
+    int pagina = 1;
+    try {
+        String numeroPagina = request.getParameter("pagina");
+        if (numeroPagina != null) pagina = Math.max(1, Math.min(100, Integer.parseInt(numeroPagina)));
+    } catch (NumberFormatException ex) { pagina = 1; }
+    boolean hayPaginaSiguiente = false;
+
     boolean ocultarAgotados =
         "1".equals(request.getParameter("disponibles"));
 
@@ -258,6 +267,11 @@
                 }
         }
 
+        // Una fila adicional indica si existe página siguiente sin COUNT adicional.
+        sql.append(" LIMIT ? OFFSET ?");
+        params.add(TAM_PAGINA + 1);
+        params.add((pagina - 1) * TAM_PAGINA);
+
         try (PreparedStatement ps = con.prepareStatement(sql.toString())) {
             for (int i = 0; i < params.size(); i++) {
                 ps.setObject(i + 1, params.get(i));
@@ -278,6 +292,10 @@
 
                     productos.add(p);
                 }
+            }
+            if (productos.size() > TAM_PAGINA) {
+                hayPaginaSiguiente = true;
+                productos.remove(productos.size() - 1);
             }
         }
 
@@ -865,6 +883,17 @@
             <% } %>
         </section>
     </div>
+    <% if (!errorDatos && (pagina > 1 || hayPaginaSiguiente)) { %>
+    <nav class="my-8 flex items-center justify-center gap-3" aria-label="Páginas de productos">
+        <% if (pagina > 1) { %>
+        <a class="btn btn-secundario" href="<%= Html.esc(urlTienda(ctx, tienda, categoria, buscar, orden, ocultarAgotados)) %>&amp;pagina=<%= pagina - 1 %>">← Anterior</a>
+        <% } %>
+        <span class="text-sm text-stone-600">Página <%= pagina %></span>
+        <% if (hayPaginaSiguiente) { %>
+        <a class="btn btn-secundario" href="<%= Html.esc(urlTienda(ctx, tienda, categoria, buscar, orden, ocultarAgotados)) %>&amp;pagina=<%= pagina + 1 %>">Siguiente →</a>
+        <% } %>
+    </nav>
+    <% } %>
 </main>
 
 <%@ include file="/WEB-INF/jspf/tienda-footer.jspf" %>

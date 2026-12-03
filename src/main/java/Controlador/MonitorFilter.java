@@ -41,6 +41,14 @@ public class MonitorFilter implements Filter {
         MonitorRendimiento.comenzar(tienda);
         try { chain.doFilter(request, wrapper); }
         catch (IOException | ServletException | RuntimeException ex) { fallo = true; throw ex; }
-        finally { MonitorRendimiento.terminar(tienda, (System.nanoTime()-inicio)/1000000L, fallo || status[0] >= 500); }
+        finally {
+            long duracionMs = (System.nanoTime() - inicio) / 1000000L;
+            MonitorRendimiento.terminar(tienda, duracionMs, fallo || status[0] >= 500);
+            // Solo ruta, sin parámetros ni datos personales. Consultar en logs de Render.
+            if (duracionMs >= 2000) {
+                req.getServletContext().log("Market solicitud lenta: " + ruta +
+                        " tienda=" + tienda + " ms=" + duracionMs + " http=" + status[0]);
+            }
+        }
     }
 }

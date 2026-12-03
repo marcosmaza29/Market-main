@@ -7,7 +7,7 @@ public final class ProductoForm {
 
     public String nombre, descripcion, unidad, categoria, imagen;
     public double precio, cantidad;
-    public int stock;
+    public int stock, stockMinimo;
     /** Campo con error y mensaje; null si todo es válido. */
     public String campoError, mensajeError;
 
@@ -44,6 +44,14 @@ public final class ProductoForm {
             }
         } catch (NumberFormatException e) {
             return f.error("stock", "Escribe el stock como un número entero.");
+        }
+        try {
+            f.stockMinimo = Integer.parseInt(texto(req, "stock_minimo"));
+            if (f.stockMinimo < 0 || f.stockMinimo > 1000000) {
+                return f.error("stock_minimo", "El mínimo debe estar entre 0 y 1 000 000.");
+            }
+        } catch (NumberFormatException e) {
+            return f.error("stock_minimo", "Escribe el mínimo como número entero (0 desactiva alertas de stock bajo).");
         }
         try {
             f.cantidad = Double.parseDouble(texto(req, "cantidad").replace(',', '.'));

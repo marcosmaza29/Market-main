@@ -10,7 +10,7 @@
         "juguetes".equals(tiendaId) ||
         "cosmeticos".equals(tiendaId);
 
-    if (admin == null || admin.trim().isEmpty() || !tiendaValida) {
+    if (!Boolean.TRUE.equals(session.getAttribute("adminLogueado")) || admin == null || admin.trim().isEmpty() || !tiendaValida) {
         response.sendRedirect(ctx + "/jsp-Admin/loginAdmin.jsp");
         return;
     }
@@ -65,7 +65,7 @@
         try (Connection conn = util.Conexion.getConnection();
              PreparedStatement ps = conn.prepareStatement(
                  "UPDATE productos SET nombre=?, descripcion=?, precio=?, " +
-                 "stock=?, unidad=?, imagen_url=?, categoria=? " +
+                 "stock=?, stock_minimo=?, unidad=?, imagen_url=?, categoria=? " +
                  "WHERE id=? AND tienda_id=?")) {
 
             ps.setString(1, f.nombre);
@@ -75,11 +75,12 @@
             );
             ps.setDouble(3, f.precio);
             ps.setInt(4, f.stock);
-            ps.setString(5, f.unidadCompleta());
-            ps.setString(6, f.imagen.isEmpty() ? null : f.imagen);
-            ps.setString(7, f.categoria);
-            ps.setInt(8, id);
-            ps.setString(9, tiendaId);
+            ps.setInt(5, f.stockMinimo);
+            ps.setString(6, f.unidadCompleta());
+            ps.setString(7, f.imagen.isEmpty() ? null : f.imagen);
+            ps.setString(8, f.categoria);
+            ps.setInt(9, id);
+            ps.setString(10, tiendaId);
 
             int filasActualizadas = ps.executeUpdate();
 
@@ -152,6 +153,7 @@
                         String.format(Locale.US, "%.2f", rs.getDouble("precio"))
                     );
                     pf.put("stock", String.valueOf(rs.getInt("stock")));
+                    pf.put("stock_minimo", String.valueOf(rs.getInt("stock_minimo")));
                     pf.put("cantidad", sp > 0 ? u.substring(0, sp) : "1");
                     pf.put("unidad", sp > 0 ? u.substring(sp + 1) : u);
                     pf.put("categoria", rs.getString("categoria"));

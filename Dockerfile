@@ -19,6 +19,8 @@ RUN mvn -q -B package -DskipTests
 FROM tomcat:9.0-jdk17-temurin-noble
 # Desactivar el puerto de apagado de Tomcat
 RUN sed -i 's/port="8005"/port="-1"/' \
+    /usr/local/tomcat/conf/server.xml \
+    && sed -i 's#protocol="HTTP/1.1"#protocol="HTTP/1.1" compression="on" compressionMinSize="1024" compressibleMimeType="text/html,text/plain,text/css,text/javascript,application/javascript,application/json" maxThreads="40"#' \
     /usr/local/tomcat/conf/server.xml
 RUN rm -rf /usr/local/tomcat/webapps/*
 COPY --from=build /app/target/Market.war /usr/local/tomcat/webapps/ROOT.war
